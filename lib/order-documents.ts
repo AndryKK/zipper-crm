@@ -276,7 +276,12 @@ export async function getOrderDocumentData(orderId: number): Promise<OrderDocume
   );
 
   const docNumber = order.doc_field_1 || String(order.id);
-  const dateStr = new Date().toLocaleDateString("uk-UA", { day: "numeric", month: "long", year: "numeric" });
+  // order.date, NOT today — this used to be `new Date()`, which made the
+  // invoice/waybill's printed date silently drift to whatever day someone
+  // happened to reopen it, instead of staying fixed at when the order was
+  // actually placed. "Накладна зі знижкою" (renderOrderConfirmationHtml
+  // below) already got this right using order.date; this just matches it.
+  const dateStr = new Date(order.date).toLocaleDateString("uk-UA", { day: "numeric", month: "long", year: "numeric" });
 
   // Supplier selection — supplier2_* is used once the order total exceeds
   // the configured threshold, falling back to supplier_* if not configured.
