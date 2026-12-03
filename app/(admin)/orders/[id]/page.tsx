@@ -3717,6 +3717,9 @@ export default function OrderDetailPage() {
                         )}
                         {ret.productPcode && <span className="font-mono text-xs text-gray-500"> ({ret.productPcode})</span>}
                         {" "}× {ret.qty}
+                        {ret.refundAmount != null && (
+                          <span style={{ fontWeight: 600, marginLeft: 6 }}>— до повернення {ret.refundAmount.toFixed(2)} грн</span>
+                        )}
                       </>
                     ) : (ret.title ?? "")}
                     {ret.reason ? <> — {ret.reason}</> : null}

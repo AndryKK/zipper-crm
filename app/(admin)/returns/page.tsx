@@ -36,6 +36,7 @@ type ReturnRow = {
   productTitle: string | null;
   productPcode: string | null;
   productUrl: string | null;
+  refundAmount: number | null;
 };
 
 export default function ReturnsPage() {
@@ -204,6 +205,9 @@ export default function ReturnsPage() {
                             {" "}
                             {r.productPcode && <span className="font-mono text-xs" style={{ color: "var(--text-muted)" }}>({r.productPcode})</span>}
                             {" "}× {r.qty}
+                            {r.refundAmount != null && (
+                              <span style={{ fontWeight: 600, marginLeft: 6 }}>— до повернення {r.refundAmount.toFixed(2)} грн</span>
+                            )}
                           </span>
                         ) : (
                           <span>{r.title ?? "—"} {r.quantity && <span style={{ color: "var(--text-muted)" }}>— {r.quantity}</span>}</span>
