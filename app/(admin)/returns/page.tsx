@@ -30,13 +30,16 @@ type ReturnRow = {
   ttn: string | null;
   refunded: boolean;
   refunded_at: string | null;
+  // Joined server-side (app/api/returns/route.ts -> enrichReturnsWithProduct)
+  // — this used to be a bare "товар #123", nothing a manager could actually
+  // identify the returned product from.
+  productTitle: string | null;
+  productPcode: string | null;
+  productUrl: string | null;
 };
-
-type Product = { id: number; title: string; pcode: string | null };
 
 export default function ReturnsPage() {
   const [rows, setRows] = useState<ReturnRow[]>([]);
-  const [products, setProducts] = useState<Record<number, Product>>({});
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -54,17 +57,6 @@ export default function ReturnsPage() {
     const res = await fetch(`/api/returns${statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : ""}`);
     const data: ReturnRow[] = res.ok ? await res.json() : [];
     setRows(data);
-
-    const productIds = [...new Set(data.map((r) => r.product).filter((p): p is number => !!p))];
-    if (productIds.length) {
-      const pres = await fetch(`/api/products?ids=${productIds.join(",")}`);
-      // fall back silently if that query shape isn't supported — best effort
-      if (pres.ok) {
-        const pdata = await pres.json();
-        const list: Product[] = Array.isArray(pdata) ? pdata : pdata.items ?? [];
-        setProducts(Object.fromEntries(list.map((p) => [p.id, p])));
-      }
-    }
     setLoading(false);
   }, [statusFilter]);
 
@@ -182,7 +174,6 @@ export default function ReturnsPage() {
         ) : (
           <div className="space-y-3">
             {rows.map((r) => {
-              const product = r.product ? products[r.product] : null;
               const needsLink = !r.product || !r.qty;
               const draft = linkDraft[r.id] ?? { product: r.product ? String(r.product) : "", qty: r.qty ? String(r.qty) : "" };
 
@@ -201,8 +192,19 @@ export default function ReturnsPage() {
                       <div style={{ fontWeight: 600 }}>{r.person ?? r.login ?? "—"}</div>
                       <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>{r.phone}</div>
                       <div style={{ marginTop: 6, fontSize: 13 }}>
-                        {product ? (
-                          <span>{product.title} {product.pcode && <span className="font-mono text-xs" style={{ color: "var(--text-muted)" }}>({product.pcode})</span>} × {r.qty}</span>
+                        {r.product ? (
+                          <span>
+                            {r.productUrl ? (
+                              <a href={r.productUrl} target="_blank" rel="noreferrer" style={{ color: "#6366f1", textDecoration: "underline" }}>
+                                {r.productTitle ?? `Товар #${r.product}`}
+                              </a>
+                            ) : (
+                              r.productTitle ?? `Товар #${r.product}`
+                            )}
+                            {" "}
+                            {r.productPcode && <span className="font-mono text-xs" style={{ color: "var(--text-muted)" }}>({r.productPcode})</span>}
+                            {" "}× {r.qty}
+                          </span>
                         ) : (
                           <span>{r.title ?? "—"} {r.quantity && <span style={{ color: "var(--text-muted)" }}>— {r.quantity}</span>}</span>
                         )}

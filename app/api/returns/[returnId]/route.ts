@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { auth } from "@/lib/auth";
 import { getDefaultWarehouseId, restockStock } from "@/lib/inventory";
 import { RETURN_STATUS, RETURN_STATUSES } from "@/lib/returns";
+import { enrichReturnsWithProduct } from "@/lib/returns-resolve";
 
 // Updates a return's status (and optionally links it to a product/quantity —
 // needed for legacy storefront-submitted returns, which arrive with only a
@@ -72,5 +73,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ re
   // No on-demand revalidateTag("sidebar-counts") here anymore — see
   // app/(admin)/layout.tsx's getSidebarCounts for why; a return status
   // change is picked up via the sidebar's own 120s periodic refresh.
-  return NextResponse.json(updated);
+  const [enriched] = await enrichReturnsWithProduct([updated]);
+  return NextResponse.json(enriched);
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 import { auth } from "@/lib/auth";
-import { resolveLegacyReturns } from "@/lib/returns-resolve";
+import { resolveLegacyReturns, enrichReturnsWithProduct } from "@/lib/returns-resolve";
 
 // Global list of every return — including legacy storefront-submitted rows
 // (oid is null on those; they only have the free-text order/code/quantity
@@ -19,5 +19,6 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await query.limit(500);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(await resolveLegacyReturns(data ?? []));
+  const resolved = await resolveLegacyReturns(data ?? []);
+  return NextResponse.json(await enrichReturnsWithProduct(resolved));
 }

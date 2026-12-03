@@ -3,6 +3,7 @@
 // service-role client) into that module would leak it into the client bundle.
 import { supabaseServer } from "@/lib/supabase";
 import { getDefaultWarehouseId } from "@/lib/inventory";
+import { resolveStorefrontGroups, buildStorefrontProductPath } from "@/lib/products";
 
 // The storefront's return form is typed on a Ukrainian/Russian keyboard
 // layout, so codes that look Latin (e.g. pcode "T2480") sometimes get typed
@@ -86,5 +87,53 @@ export async function resolveLegacyReturns<T extends { id: number; order: number
   return rows.map((r) => {
     const res = byId.get(r.id);
     return res ? { ...r, ...res } : r;
+  });
+}
+
+// Attaches productTitle/productPcode/productUrl to each return row — the
+// returns list (standalone /returns page and the order page's own
+// "Повернення" block) used to show only a bare `товар #123`, nothing a
+// manager could actually identify the product from. Same resolution
+// (products -> "uk" sibling by translation_id -> storefront path) that
+// app/api/orders/[id]/route.ts already applies to orders_item, kept here as
+// a shared helper since both the standalone returns list and the per-order
+// one need it independently (their product-id sets aren't guaranteed to
+// overlap — a legacy return can reference a product no longer on the order
+// it's linked to).
+export async function enrichReturnsWithProduct<T extends { product: number | null }>(
+  rows: T[]
+): Promise<(T & { productTitle: string | null; productPcode: string | null; productUrl: string | null })[]> {
+  const productIds = [...new Set(rows.map((r) => r.product).filter((p): p is number => !!p))];
+  if (!productIds.length) {
+    return rows.map((r) => ({ ...r, productTitle: null, productPcode: null, productUrl: null }));
+  }
+
+  const { data: products } = await supabaseServer
+    .from("products")
+    .select("id, title, pcode, uri, translation_id")
+    .in("id", productIds);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const prodMap = new Map((products ?? []).map((p: any) => [p.id, p]));
+
+  const translationIds = [...new Set((products ?? []).map((p: any) => p.translation_id))]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const { data: ukProducts } = translationIds.length
+    ? await supabaseServer.from("products").select("translation_id, title, pcode").eq("lang", "uk").in("translation_id", translationIds)
+    : { data: [] };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ukByTranslation = new Map((ukProducts ?? []).map((p: any) => [p.translation_id, p]));
+
+  const groupIds = (products ?? []).map((p: any) => p.translation_id); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const { ukRowByGroupId, mainUkUriByGroupId } = await resolveStorefrontGroups(groupIds);
+
+  return rows.map((r) => {
+    const prod = r.product ? prodMap.get(r.product) : undefined;
+    const uk = prod ? ukByTranslation.get(prod.translation_id) : undefined;
+    const path = prod ? buildStorefrontProductPath(prod.translation_id, ukRowByGroupId, mainUkUriByGroupId, prod.uri) : null;
+    return {
+      ...r,
+      productTitle: uk?.title ?? prod?.title ?? null,
+      productPcode: uk?.pcode ?? prod?.pcode ?? null,
+      productUrl: path ? `${process.env.MAIN_DOMAIN}${path}` : null,
+    };
   });
 }

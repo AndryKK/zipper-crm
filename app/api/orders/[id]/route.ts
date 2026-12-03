@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 import { auth } from "@/lib/auth";
-import { resolveLegacyReturns } from "@/lib/returns-resolve";
+import { resolveLegacyReturns, enrichReturnsWithProduct } from "@/lib/returns-resolve";
 import { resolveStorefrontGroups, buildStorefrontProductPath } from "@/lib/products";
 import { getClientDiscountPercent } from "@/lib/pricing";
 import { isGuestCheckoutEmail } from "@/lib/guest-checkout";
@@ -30,7 +30,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
       .or(`oid.eq.${parseInt(id)},order.eq.${parseInt(id)}`)
       .order("date", { ascending: false }),
   ]);
-  const resolvedReturns = await resolveLegacyReturns(returns ?? []);
+  const resolvedReturns = await enrichReturnsWithProduct(await resolveLegacyReturns(returns ?? []));
 
   // Account holder's OWN profile — distinct from order.person/phone/
   // addr_delivery, which are this specific order's RECIPIENT (can be a

@@ -3701,7 +3701,24 @@ export default function OrderDetailPage() {
                 <div key={ret.id} className="border-b last:border-0 py-2 text-sm" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                   <div>
                     <span className="text-gray-500">#{ret.id}</span>{" "}
-                    {ret.product ? <>товар #{ret.product} × {ret.qty}</> : (ret.title ?? "")}
+                    {ret.product ? (
+                      <>
+                        {ret.productUrl ? (
+                          <a
+                            href={ret.productUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ color: "inherit", textDecoration: "underline" }}
+                          >
+                            {ret.productTitle ?? `Товар #${ret.product}`}
+                          </a>
+                        ) : (
+                          ret.productTitle ?? `Товар #${ret.product}`
+                        )}
+                        {ret.productPcode && <span className="font-mono text-xs text-gray-500"> ({ret.productPcode})</span>}
+                        {" "}× {ret.qty}
+                      </>
+                    ) : (ret.title ?? "")}
                     {ret.reason ? <> — {ret.reason}</> : null}
                     {" "}({formatDate(ret.date)})
                     <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 600, color: RETURN_STATUS_COLOR[ret.status ?? RETURN_STATUS.NEW] ?? "#6b7280" }}>
