@@ -214,6 +214,7 @@ export default function OrderDetailPage() {
   // column.sql. Same save path as orgCheckbox/edrpouInput above (process
   // route), and forced false there the moment isOrganization is false.
   const [nonCashCheckbox, setNonCashCheckbox] = useState(false);
+  const [savingNonCash, setSavingNonCash] = useState(false);
 
   // "Інший платник" — the invoice's "Платник" line and the waybill's
   // "Покупець" line get issued to this ФОП/entity instead of the parcel
@@ -707,6 +708,34 @@ export default function OrderDetailPage() {
   // bulk discount those items would otherwise get — see that route's own
   // comment for exactly why this must stay separate and confirmed rather
   // than a side effect of some other button.
+  // "Зберегти безготівковий" — saves ONLY the Організація (ЄДРПОУ) / non-
+  // cash checkboxes, for the common case where that's the only thing that
+  // actually changed. Deliberately its own endpoint rather than
+  // resendWithDiscount/forceApplyDiscount above — those go through
+  // /api/orders/[id]/process, which always re-sends the invoice email and
+  // can touch pricing, even when nothing about the price or invoice
+  // changed.
+  async function saveNonCash() {
+    if (orgCheckbox && !edrpouInput.trim()) { toast.error("Вкажіть код ЄДРПОУ для організації"); return; }
+    setSavingNonCash(true);
+    try {
+      const res = await fetch(`/api/orders/${params.id}/noncash`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          isOrganization: orgCheckbox,
+          edrpou: orgCheckbox ? edrpouInput.trim() : undefined,
+          nonCashPayment: orgCheckbox ? nonCashCheckbox : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) { toast.error(data.error ?? "Помилка"); return; }
+      await refreshOrder();
+      toast.success("Збережено — нічого не надсилалось клієнту");
+    } catch { toast.error("Помилка з'єднання"); }
+    finally { setSavingNonCash(false); }
+  }
+
   async function forceApplyDiscount() {
     const discountPercent = parseFloat(discountInput);
     if (!Number.isFinite(discountPercent) || discountPercent < 0) { toast.error("Некоректна знижка"); return; }
@@ -1672,6 +1701,18 @@ export default function OrderDetailPage() {
                         >
                           {forcingDiscount ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AlertTriangle size={12} />}
                           Застосувати примусово знижку
+                        </button>
+                        {/* For when only the org/non-cash checkboxes above
+                            changed — saves just those, no email/invoice. */}
+                        <button
+                          onClick={saveNonCash}
+                          disabled={savingNonCash}
+                          className="w-full sm:w-auto"
+                          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, background: "rgba(16,185,129,0.12)", color: "#059669", border: "1px solid rgba(16,185,129,0.22)", cursor: "pointer" }}
+                          title="Зберегти лише організацію/ЄДРПОУ і безготівковий розрахунок — нічого не надсилається клієнту"
+                        >
+                          {savingNonCash ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check size={12} />}
+                          Зберегти безготівковий
                         </button>
                       </div>
                     </div>
