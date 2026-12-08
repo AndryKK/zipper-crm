@@ -1,11 +1,26 @@
 ﻿import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 import { auth } from "@/lib/auth";
+import { getUahRate } from "@/lib/pricing";
 import * as XLSX from "xlsx";
+
+// products.price/price_sale/price2/price3 are all raw USD values (same
+// basis lib/pricing.ts multiplies by the "грн" currency rate at checkout)
+// — this file's own column headers say "грн" but used to print the raw
+// USD number unconverted, e.g. a $33.5 product showing as "33.5 грн".
+// Converted here (and divided back out symmetrically in ../import) so the
+// file actually matches its own header and a round-trip export→edit→
+// import doesn't silently rescale every price by the currency rate.
+function toUah(v: number | null | undefined, rate: number): number | "" {
+  if (v == null) return "";
+  return Math.round(v * rate * 100) / 100;
+}
 
 export async function GET() {
   const session = await auth();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const rate = await getUahRate();
 
   const { data: products } = await supabaseServer
     .from("products")
@@ -35,11 +50,11 @@ export async function GET() {
     "Артикул": p.pcode ?? "",
     "Назва": p.title,
     "Категорія": p.categories.map((c: any) => catTitleMap[c.cid] ?? "").filter(Boolean).join(", "),
-    "Ціна (грн)": p.price,
-    "Акційна ціна": p.price_sale ?? "",
-    "Ціна 2": p.price2 ?? "",
+    "Ціна (грн)": toUah(p.price, rate),
+    "Акційна ціна": toUah(p.price_sale, rate),
+    "Ціна 2": toUah(p.price2, rate),
     "Мін. к-сть 2": p.price2n ?? "",
-    "Ціна 3": p.price3 ?? "",
+    "Ціна 3": toUah(p.price3, rate),
     "Мін. к-сть 3": p.price3n ?? "",
     "Мін. замовлення": p.minquantity,
     "URI": p.uri,

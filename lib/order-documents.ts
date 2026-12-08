@@ -468,6 +468,74 @@ const ITEMS_TABLE_COLGROUP = `
       <col style="width:52pt"/><col style="width:58pt"/>
     </colgroup>`;
 
+// Shared action bar for every browser-viewed document (invoice/waybill/
+// receipt route.ts's GET) — print/close buttons plus, for a logged-in
+// manager only (never a public ?token= link), a "Змінити дату" button. A
+// manager opening an already-created invoice/waybill days after the order
+// shipped had no way to correct its printed date except editing the raw
+// DB row directly; this opens a small <dialog> with a date input, PUTs
+// the new date to /api/orders/[id] on save, then reloads — dateStr above
+// is read fresh from order.date on every request, so the reload alone is
+// what "substitutes it into the document"; the fetch is what saves it.
+export function renderDocActionBar(opts: { isPublic: boolean; orderId: number; date: string }): string {
+  const { isPublic, orderId, date } = opts;
+  const dateInputValue = new Date(date).toISOString().slice(0, 10);
+  const editControls = isPublic ? "" : `
+    <button class="btn btn-amber" onclick="document.getElementById('date-edit-dialog').showModal()">📅 Змінити дату</button>
+    <dialog id="date-edit-dialog">
+      <label for="date-edit-input">Дата документа</label>
+      <input type="date" id="date-edit-input" value="${esc(dateInputValue)}"/>
+      <div class="row">
+        <button class="btn btn-ghost" type="button" onclick="document.getElementById('date-edit-dialog').close()">Скасувати</button>
+        <button class="btn btn-dark" type="button" id="date-edit-save">Зберегти</button>
+      </div>
+    </dialog>
+    <script>
+      document.getElementById('date-edit-save').addEventListener('click', async function () {
+        var v = document.getElementById('date-edit-input').value;
+        if (!v) return;
+        this.disabled = true;
+        try {
+          var res = await fetch('/api/orders/${orderId}', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ date: new Date(v + 'T12:00:00').toISOString() }),
+          });
+          if (!res.ok) { alert('Помилка збереження дати'); this.disabled = false; return; }
+          location.reload();
+        } catch (e) { alert("Помилка з'єднання"); this.disabled = false; }
+      });
+    </script>`;
+
+  return `
+  <style>
+    /* margin-bottom is deliberately huge (not a typo) — screen-only, since
+       @media print below hides this bar entirely for the actual printed
+       page. Gives a big blank buffer between the buttons and the document
+       so a manager can screenshot just the document (or just the buttons)
+       without a tight crop clipping the other. */
+    .action-bar { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 90px; }
+    .btn {
+      padding: 7px 16px; border-radius: 5px; font-size: 12px;
+      font-weight: 600; cursor: pointer; border: none; font-family: Arial, sans-serif;
+    }
+    .btn-dark  { background: #111; color: #fff; }
+    .btn-ghost { background: #f1f1f1; color: #333; border: 1px solid #ccc; }
+    .btn-amber { background: #d97706; color: #fff; }
+    @media print { .action-bar { display: none !important; } }
+    #date-edit-dialog { border: none; border-radius: 10px; padding: 20px 22px; font-family: Arial, sans-serif; box-shadow: 0 10px 40px rgba(0,0,0,0.25); }
+    #date-edit-dialog::backdrop { background: rgba(0,0,0,0.4); }
+    #date-edit-dialog label { display: block; font-size: 13px; color: #333; margin-bottom: 6px; }
+    #date-edit-dialog input[type=date] { font-size: 14px; padding: 6px 8px; border: 1px solid #ccc; border-radius: 5px; width: 200px; }
+    #date-edit-dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+  </style>
+  <div class="action-bar">
+    ${editControls}
+    ${isPublic ? "" : `<button class="btn btn-ghost" onclick="window.close()">✕ Закрити</button>`}
+    <button class="btn btn-dark"  onclick="window.print()">🖨 Зберегти / Друкувати</button>
+  </div>`;
+}
+
 export function renderInvoiceHtml(doc: OrderDocumentData): string {
   const { order, items, orderTotal, docNumber, dateStr, supplierLines, recipientLines, altPayerLines, amountWords } = doc;
   return `<!DOCTYPE html>
@@ -522,7 +590,18 @@ export function renderInvoiceHtml(doc: OrderDocumentData): string {
 }
 
 export function renderWaybillHtml(doc: OrderDocumentData): string {
-  const { order, items, orderTotal, docNumber, dateStr, supplierLines, recipientLines, altPayerLines, amountWords } = doc;
+  const { order, items, orderTotal, docNumber, dateStr, supplierLines, altPayerLines, amountWords } = doc;
+  // "Покупець" here is deliberately NOT recipientLines (person+phone+
+  // delivery address) — a видаткова накладна only ever names who bought
+  // the goods, never the phone number or Nova Poshta delivery details
+  // those three lines also carry. Falls back to just the orderer's name
+  // (order.person), nothing else, UNLESS "Інший платник" is set, in which
+  // case ONLY that entity prints — not the orderer's name alongside it.
+  // Both altPayerLines and order.person are read fresh from the order row
+  // on every request (getOrderDocumentData), so toggling/saving the alt-
+  // payer checkbox on the order page is reflected the very next time this
+  // document is opened, at any stage, with no separate step needed.
+  const buyerLine = altPayerLines || esc(order.person) || "—";
   return `<!DOCTYPE html>
 <html lang="uk">
 <head><meta charset="UTF-8"/><title>Видаткова накладна ${docNumber}</title><style>${DOC_STYLE}</style></head>
@@ -534,8 +613,7 @@ export function renderWaybillHtml(doc: OrderDocumentData): string {
     <tbody>
       <tr><td class="req-label">Постачальник:</td><td class="req-value">${supplierLines}</td></tr>
       <tr><td style="padding-top:6pt"></td></tr>
-      <tr><td class="req-label">Покупець:</td><td class="req-value">${altPayerLines || recipientLines || "—"}</td></tr>
-      ${order.notes ? `<tr><td class="req-label">Примітка:</td><td class="req-value">${order.notes}</td></tr>` : ""}
+      <tr><td class="req-label">Покупець:</td><td class="req-value">${buyerLine}</td></tr>
     </tbody>
   </table>
 
@@ -635,16 +713,12 @@ export function renderOrderConfirmationHtml(doc: OrderDocumentData, opts: { gree
 
   // The struck-through pre-discount price/sum lines (per item, white rows)
   // used to be a pale #999 — barely legible on screen, worse printed —
-  // now solid black against those rows' own white background. The
-  // footer's struck-through total went through two rounds: #d8dcdd (pale
-  // gray) on the footer's own #778085 (medium gray) fill had no contrast
-  // either way, and switching just the text to black on that SAME gray
-  // fill wasn't enough either (confirmed by report) — #778085 isn't dark
-  // enough for black text to read clearly against. Fixed by making the
-  // fill itself solid black (print-color-adjust below, so this doesn't
-  // silently get dropped on print the way a lighter fill sometimes does)
-  // with white text throughout that row, matching the header row's own
-  // already-high-contrast white-on-solid-color treatment.
+  // now solid black against those rows' own white background. The footer
+  // row went through a few rounds of fill colors (#778085 gray, then
+  // solid black) chasing contrast for its text — but a filled stripe was
+  // never actually wanted; it's dropped entirely now in favor of a plain
+  // white footer with black text and a solid top border for emphasis,
+  // same visual language the invoice/waybill's own totals block uses.
   const greetingHtml = opts.greeting
     ? `<p style="margin:0 0 18px; font-size:14px; line-height:1.6; color:#1c1d1f;">${welcomeGreetingText(name, order.id).replace(/\n\n/, "<br/><br/>")}</p>`
     : "";
@@ -675,10 +749,10 @@ export function renderOrderConfirmationHtml(doc: OrderDocumentData, opts: { gree
     </thead>
     <tbody>${confirmationItemRowsHtml(items)}</tbody>
     <tfoot>
-      <tr style="background:#000; color:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact;">
-        <td colspan="6" style="padding:14px 18px; text-align:right;">
-          <div style="font-weight:700;">Всього по замовленню: ${orderTotal.toFixed(2)} грн</div>
-          ${discountedTotal ? `<div style="font-size:12px; text-decoration:line-through; color:#fff;">${baseTotal.toFixed(2)} грн</div>` : ""}
+      <tr style="background:#fff; color:#000;">
+        <td colspan="6" style="padding:14px 18px; text-align:right; border-top:3px solid #000;">
+          <div style="font-weight:700; font-size:16px; color:#000;">Всього по замовленню: ${orderTotal.toFixed(2)} грн</div>
+          ${discountedTotal ? `<div style="font-size:12px; text-decoration:line-through; color:#000;">${baseTotal.toFixed(2)} грн</div>` : ""}
         </td>
       </tr>
     </tfoot>

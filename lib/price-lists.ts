@@ -1,4 +1,5 @@
 import { supabaseServer } from "@/lib/supabase";
+import { getUahRate } from "@/lib/pricing";
 import * as XLSX from "xlsx";
 
 /**
@@ -86,6 +87,12 @@ async function fetchAllProducts(lang: string, descendantIds: number[]) {
 export async function generatePriceLists(): Promise<PriceListLogEntry[]> {
   await ensureBucket();
   const log: PriceListLogEntry[] = [];
+  // products.price/price_sale are raw USD (same basis lib/pricing.ts
+  // multiplies by this same rate at checkout) — these columns are
+  // literally labeled "грн" below, so the public, customer-downloadable
+  // files used to print the raw USD number straight into a "грн" column,
+  // e.g. a $0.09 product shown as "0.09 грн".
+  const rate = await getUahRate();
 
   for (const lang of LANGS) {
     const { data: allCats, error: catErr } = await supabaseServer
@@ -113,13 +120,17 @@ export async function generatePriceLists(): Promise<PriceListLogEntry[]> {
       }
 
       const siteUrl = SITE_URL[lang] ?? SITE_URL.uk;
-      const rows = products.map((p) => ({
-        "Код товару": p.pcode ?? "",
-        "Назва": p.title,
-        "Ціна, грн": p.label_action === 1 && p.price_sale ? p.price_sale : p.price,
-        "Стара ціна, грн": p.label_action === 1 && p.price_sale ? p.price : "",
-        "Посилання": `${siteUrl}/product/${p.uri}`,
-      }));
+      const toUah = (v: number) => Math.round(v * rate * 100) / 100;
+      const rows = products.map((p) => {
+        const onSale = p.label_action === 1 && p.price_sale;
+        return {
+          "Код товару": p.pcode ?? "",
+          "Назва": p.title,
+          "Ціна, грн": toUah(onSale ? p.price_sale : p.price),
+          "Стара ціна, грн": onSale ? toUah(p.price) : "",
+          "Посилання": `${siteUrl}/product/${p.uri}`,
+        };
+      });
 
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(rows);

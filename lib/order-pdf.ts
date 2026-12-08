@@ -197,7 +197,7 @@ export async function renderInvoicePdf(doc: OrderDocumentData): Promise<Buffer> 
 }
 
 export async function renderWaybillPdf(doc: OrderDocumentData): Promise<Buffer> {
-  const { items, orderTotal, docNumber, dateStr, supplierLines, recipientLines, altPayerText, amountWords } = doc;
+  const { order, items, orderTotal, docNumber, dateStr, supplierLines, altPayerText, amountWords } = doc;
   const pdf = newDoc();
 
   let y = MARGIN;
@@ -207,7 +207,10 @@ export async function renderWaybillPdf(doc: OrderDocumentData): Promise<Buffer> 
   y += 24;
 
   y = drawLabelBlock(pdf, y, "Постачальник:", supplierLines);
-  y = drawLabelBlock(pdf, y, "Покупець:", altPayerText || recipientLines || "—");
+  // Buyer-only, same as renderWaybillHtml's own buyerLine — never the
+  // phone/Nova Poshta delivery lines recipientLines also carries, and
+  // ONLY the alt payer (nothing else) once "Інший платник" is set.
+  y = drawLabelBlock(pdf, y, "Покупець:", altPayerText || order.person || "—");
   y += 6;
 
   y = drawItemsTable(pdf, y, items);

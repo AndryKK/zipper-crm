@@ -134,6 +134,21 @@ export default function OrderDetailPage() {
   const [processing,  setProcessing]  = useState(false);
   const [confirming,  setConfirming]  = useState(false);
   const [status,      setStatus]      = useState("");
+  // The pipeline step card (step = PIPELINE.findIndex(...) below) renders
+  // off `status` — fine for every OTHER setStatus call site (autoProcess,
+  // markShipped, advanceStatus), which only ever set it right after their
+  // own request already committed the transition. The "Ручне управління"
+  // dropdown is different: picking a new value there is just a draft until
+  // "Зберегти" is clicked. It used to write straight into `status`, so
+  // merely opening the dropdown and picking e.g. "Завершено" instantly
+  // collapsed the (much taller) in-progress step card above into the tiny
+  // "completed" one — a sudden page-height change far above the visible
+  // "Ручне управління"/"Товари замовлення" cards that looked like an
+  // autoscroll throwing the page down to them. statusDraft is the
+  // dropdown's own state; it's kept in sync with `status` everywhere
+  // `status` is set from a confirmed source, but only save() below ever
+  // promotes it back into `status` (via the refreshOrder() it awaits).
+  const [statusDraft, setStatusDraft] = useState("");
   const [notes,       setNotes]       = useState("");
   const [ttn,         setTtn]         = useState("");
   const [processLog,  setProcessLog]  = useState<StepLog[] | null>(null);
@@ -461,6 +476,7 @@ export default function OrderDetailPage() {
       // (/orders list, dashboard). Editing this dropdown must never offer
       // the raw legacy string as its own option.
       setStatus(orderStatusLabel(data.status));
+      setStatusDraft(orderStatusLabel(data.status));
       setNotes(data.notes ?? "");
       setTtn(data.ttn ?? "");
       setResendEmail(data.login ?? "");
@@ -496,7 +512,7 @@ export default function OrderDetailPage() {
     // from that panel would silently overwrite the real TTN with the
     // stale empty value. See advanceStatus() above for the other half of
     // this same bug class.
-    if (updated) { setOrder(updated); setStatus(orderStatusLabel(updated.status)); setPrepaymentInput(String(updated.prepayment ?? 0)); setTtn(updated.ttn ?? ""); }
+    if (updated) { setOrder(updated); setStatus(orderStatusLabel(updated.status)); setStatusDraft(orderStatusLabel(updated.status)); setPrepaymentInput(String(updated.prepayment ?? 0)); setTtn(updated.ttn ?? ""); }
   }
 
   // Silently checks Nova Poshta's delivery status once whenever a shipped
@@ -540,7 +556,7 @@ export default function OrderDetailPage() {
     await fetch(`/api/orders/${params.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, notes, ttn: ttn.trim() || null, ...(ttnChanged ? { ttn_auto_created: false } : {}) }),
+      body: JSON.stringify({ status: statusDraft, notes, ttn: ttn.trim() || null, ...(ttnChanged ? { ttn_auto_created: false } : {}) }),
     });
     toast.success("Збережено!");
     setSaving(false);
@@ -609,6 +625,7 @@ export default function OrderDetailPage() {
     setProcessing(true);
     setProcessLog(null);
     setStatus("В роботі");
+    setStatusDraft("В роботі");
     try {
       const res  = await fetch(`/api/orders/${params.id}/process`, {
         method: "POST",
@@ -1079,6 +1096,7 @@ export default function OrderDetailPage() {
       body: JSON.stringify({ status: "Відправлено", notes, ttn: digits, ttn_auto_created: false }),
     });
     setStatus("Відправлено");
+    setStatusDraft("Відправлено");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     setOrder((prev: any) => ({ ...prev, status: "Відправлено", ttn: digits }));
     setTtnInputVal("");
@@ -1102,6 +1120,7 @@ export default function OrderDetailPage() {
       body: JSON.stringify({ status: newStatus, notes }),
     });
     setStatus(newStatus);
+    setStatusDraft(newStatus);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     setOrder((prev: any) => ({ ...prev, status: newStatus }));
     toast.success(`Статус: «${newStatus}»`);
@@ -3285,7 +3304,7 @@ export default function OrderDetailPage() {
                     rendering (one per SelectItem, so it also updates when
                     open) — a second standalone dot out here just duplicated
                     it right next to the same select. */}
-                <Select value={status || "__empty__"} onValueChange={(v) => setStatus(v === "__empty__" ? "" : v)}>
+                <Select value={statusDraft || "__empty__"} onValueChange={(v) => setStatusDraft(v === "__empty__" ? "" : v)}>
                   <SelectTrigger style={{ fontWeight: 600 }}>
                     <SelectValue placeholder="Оберіть статус" />
                   </SelectTrigger>
