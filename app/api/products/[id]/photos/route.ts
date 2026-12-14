@@ -11,7 +11,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const productId = parseInt(id);
   const formData = await req.formData();
   const files = formData.getAll("files") as File[];
-  // Cropped 300x300 thumbnails from ImageCropModal, one per file in `files`
+  // Cropped thumbnails from ImageCropModal (800x800, see OUTPUT_SIZE there), one per file in `files`
   // at the same index (client always pairs them 1:1 — see PhotosSection's
   // upload() in product-form.tsx). Falls back to using the original as its
   // own thumbnail if a particular index wasn't sent.

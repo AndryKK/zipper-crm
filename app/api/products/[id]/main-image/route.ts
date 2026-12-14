@@ -22,11 +22,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const formData = await req.formData();
   const file = formData.get("file") as File | null;
-  // Cropped 300x300 thumbnail from ImageCropModal — the card/catalog/cart
-  // image everywhere on the storefront. `file` itself is kept untouched as
-  // img_full (full-size original) — mirrors the layout every already-
-  // imported product uses: main directory for the thumb, `full/` for the
-  // original, same filename in both.
+  // Cropped thumbnail from ImageCropModal (800x800, see OUTPUT_SIZE there) —
+  // the card/catalog/cart image everywhere on the storefront. `file` itself
+  // is kept untouched as img_full (full-size original) — mirrors the layout
+  // every already-imported product uses: main directory for the thumb,
+  // `full/` for the original, same filename in both.
   const thumb = formData.get("thumb") as File | null;
   if (!file) return NextResponse.json({ error: "Файл не передано" }, { status: 400 });
 

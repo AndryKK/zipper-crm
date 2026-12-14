@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 
-const OUTPUT_SIZE = 300;
+// 300px was too small for how large product cards/zoom actually render on
+// the storefront, and on retina screens it's upscaled and looks soft/blurry
+// regardless of encode quality. 800px gives real headroom.
+const OUTPUT_SIZE = 800;
 const DISPLAY_MAX = 440;
 
 interface Props {
@@ -86,16 +89,45 @@ export function ImageCropModal({ file, onCancel, onConfirm, label }: Props) {
       const scale = natural.width / display.width;
       const sx = box.x * scale;
       const sy = box.y * scale;
-      const ssize = box.size * scale;
+      const ssize = Math.round(box.size * scale);
+
+      // Crop the selection out at its native resolution first, with no
+      // scaling — keeps the source as sharp as possible going into the next
+      // step instead of baking a lossy resize into the very first draw.
+      let cur = document.createElement("canvas");
+      cur.width = ssize;
+      cur.height = ssize;
+      const cropCtx = cur.getContext("2d");
+      if (!cropCtx) return;
+      cropCtx.drawImage(imgRef.current, sx, sy, ssize, ssize, 0, 0, ssize, ssize);
+
+      // A single drawImage() downscale from e.g. 4000px straight to 800px
+      // aliases badly — browsers' built-in resamplers only do well with a
+      // step size under ~2x. Halve repeatedly so each step stays within
+      // that range, then do the final draw to OUTPUT_SIZE with high-quality
+      // smoothing explicitly enabled (Chrome's default is "low").
+      while (cur.width > OUTPUT_SIZE * 2) {
+        const next = document.createElement("canvas");
+        next.width = Math.round(cur.width / 2);
+        next.height = Math.round(cur.height / 2);
+        const nctx = next.getContext("2d");
+        if (!nctx) break;
+        nctx.imageSmoothingEnabled = true;
+        nctx.imageSmoothingQuality = "high";
+        nctx.drawImage(cur, 0, 0, next.width, next.height);
+        cur = next;
+      }
 
       const canvas = document.createElement("canvas");
       canvas.width = OUTPUT_SIZE;
       canvas.height = OUTPUT_SIZE;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      ctx.drawImage(imgRef.current, sx, sy, ssize, ssize, 0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(cur, 0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
 
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.93));
       if (blob) onConfirm(blob);
     } finally {
       setProcessing(false);
