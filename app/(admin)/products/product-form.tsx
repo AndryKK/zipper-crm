@@ -1554,7 +1554,7 @@ function EditForm({
                       type="button"
                       onClick={handleDeleteMainImg}
                       disabled={mainImgUploading}
-                      className="absolute -top-1.5 -right-1.5 hidden group-hover:flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white"
+                      className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -2257,8 +2257,8 @@ function PhotosSection({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={getImgUrl(p.img, "products")} alt="" className="h-24 w-24 rounded-md object-cover border" />
               </a>
-              <button onClick={() => setConfirmPhoto({ allIds: p.allIds ?? [p.id] })}
-                className="absolute -top-1.5 -right-1.5 hidden group-hover:flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white">
+              <button type="button" onClick={() => setConfirmPhoto({ allIds: p.allIds ?? [p.id] })}
+                className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white">
                 <Trash2 className="h-3 w-3" />
               </button>
             </div>
